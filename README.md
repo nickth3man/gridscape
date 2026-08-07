@@ -1,14 +1,51 @@
 # Gridscape
 
-Gridscape is an infinite spatial canvas for exploring interconnected concepts with AI-generated text.
+![Implementations](https://img.shields.io/badge/implementations-8-blue)
 
-A user starts with a topic. Gridscape generates a knowledge node containing explanatory Markdown, clickable key concepts, and suggested follow-up prompts. Clicking a concept or suggestion creates a child node, allowing the user to grow a non-linear knowledge tree that can be panned, zoomed, dragged, regenerated, and versioned.
+> An infinite spatial canvas for exploring interconnected concepts through AI-generated text — implemented independently in as many languages as the community wants.
 
-This repository is the umbrella documentation repository. The implementation is split into independent backend repositories by language.
+Start from a single topic and grow a non-linear knowledge tree. Every response becomes a card on an infinite canvas: explanatory text, clickable concepts, and follow-up prompts that spawn child cards. Cards can be panned, zoomed, dragged, regenerated, and versioned.
 
-## Backend repositories
+This repository is the **umbrella hub**. It holds the specification and the index of implementations — it contains no runnable code of its own. Every implementation lives in its own standalone repository, one per language.
 
-| Implementation | Repository | Status |
+---
+
+## How it fits together
+
+Every implementation exposes the same HTTP/JSON contract, so any frontend can be paired with any backend, and any backend can be paired with any frontend. Backend language never leaks into the client.
+
+```mermaid
+flowchart LR
+    subgraph Client["Any frontend"]
+        UI["React · Vue · Svelte · native · CLI · ..."]
+    end
+
+    subgraph Backend["One Gridscape backend — any language"]
+        API["HTTP/JSON API"]
+        Canvas["In-memory canvas store"]
+        Model["Node model & tree relationships"]
+        Layout["Collision-aware spatial layout"]
+        Parser["Markdown / link / prompt parser"]
+    end
+
+    Contracts["contracts/<br/>node schema · parser fixtures · frontend behavior"]
+    Provider["LLM provider<br/>OpenRouter · OpenAI · ..."]
+
+    UI <-->|"REST / JSON"| API
+    API --> Canvas
+    API --> Model
+    API --> Layout
+    API --> Parser
+    Parser -->|"chat completion"| Provider
+    Contracts -.->|"defines"| API
+    Contracts -.->|"defines"| UI
+```
+
+Canvas state lives in memory inside the backend process — sessions are not durable across restarts, and there is no built-in authentication or user accounts.
+
+## Implementations
+
+| Language | Repository | Status |
 |---|---|---|
 | Rust | [gridscape-rust](https://github.com/nickth3man/gridscape-rust) | Created |
 | TypeScript | [gridscape-ts](https://github.com/nickth3man/gridscape-ts) | Created |
@@ -19,33 +56,53 @@ This repository is the umbrella documentation repository. The implementation is 
 | C | [gridscape-c](https://github.com/nickth3man/gridscape-c) | Created |
 | C# | [gridscape-csharp](https://github.com/nickth3man/gridscape-csharp) | Created |
 
-Each backend repository is standalone. It contains its own source, tests, language-specific build configuration, environment template, and local `contracts/` directory. No backend requires the original frontend project to run.
+Each repository is standalone: its own source, tests, build tooling, `.env.example`, and local copy of the `contracts/` directory described below. None of them require this hub repository, another implementation, or a specific frontend to run.
 
-## System architecture
+Adding a new language? See [Adding a new implementation](#adding-a-new-implementation).
 
-```text
-┌─────────────────────┐
-│  Any Gridscape UI   │
-│  React, Vue, native │
-└──────────┬──────────┘
-           │ REST/JSON
-           ▼
-┌──────────────────────────────────────┐
-│  One Gridscape backend               │
-│                                      │
-│  Canvas sessions                      │
-│  Node model and tree relationships    │
-│  Collision-aware spatial placement    │
-│  Versioning and regeneration          │
-│  Cascade deletion                     │
-│  Markdown parsing                    │
-│  LLM provider integration             │
-└──────────────────────────────────────┘
+## Generation flow
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Client (any frontend)
+    participant B as Backend (any language)
+    participant L as LLM provider
+
+    C->>B: POST /api/canvas
+    B-->>C: { canvasId }
+
+    U->>C: Enter a topic
+    C->>B: POST /api/canvas/:id/generate { prompt }
+    B->>L: chat completion (system + prompt)
+    L-->>B: plain Markdown response
+    B->>B: parse text, links, follow-up prompts
+    B-->>C: { node } — root at (0, 0)
+    C->>C: render card
+    C->>B: PUT /api/canvas/:id/nodes/:nid/measure { height }
+
+    U->>C: Click a link or follow-up prompt
+    C->>B: POST /api/canvas/:id/generate { prompt, parentId }
+    B->>B: place child, avoiding collisions
+    B-->>C: { node } — child beside its parent
+
+    U->>C: Drag a card
+    C->>B: PUT /api/canvas/:id/nodes/:nid/position { x, y }
+
+    U->>C: Regenerate a card
+    C->>B: POST /api/canvas/:id/nodes/:nid/regenerate
+    B-->>C: { node } — new version, active
+
+    U->>C: Switch to an earlier version
+    C->>B: PUT /api/canvas/:id/nodes/:nid/version { versionIndex }
+    B-->>C: { node } — selected version, active
+
+    U->>C: Delete a card
+    C->>B: DELETE /api/canvas/:id/nodes/:nid
+    B-->>C: { deletedIds } — node and all descendants
+
+    Note over C,B: GET /api/canvas/:id/nodes reloads full canvas state at any time
 ```
-
-The frontend and backend are decoupled through an HTTP/JSON contract. Backend language does not leak into the client. A client only needs to understand the API responses and the frontend behavior contract.
-
-Each backend keeps canvas state in memory. Canvas sessions are not durable across process restarts, and the backend does not provide authentication or user accounts.
 
 ## Core data model
 
@@ -82,11 +139,7 @@ Every backend returns complete `GridNodeData` objects:
 }
 ```
 
-The shared node schema is stored in each backend repository at:
-
-```text
-contracts/node.schema.json
-```
+The shared node schema is stored in each backend repository at `contracts/node.schema.json`.
 
 ### Domain behavior
 
@@ -101,7 +154,7 @@ contracts/node.schema.json
 
 ## API
 
-All backend repositories expose the same endpoints.
+All implementations expose the same endpoints.
 
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
@@ -114,16 +167,6 @@ All backend repositories expose the same endpoints.
 | `PUT` | `/api/canvas/:id/nodes/:nid/position` | `{ "x", "y" }` | `{ "node": {...} }` |
 | `PUT` | `/api/canvas/:id/nodes/:nid/measure` | `{ "height" }` | `{ "ok": true }` |
 | `GET` | `/api/frontend-spec` | — | Complete frontend behavior contract |
-
-### Generation flow
-
-1. Create a canvas session.
-2. Generate a root node or child node.
-3. Render the returned node.
-4. Send the rendered height to `/measure`.
-5. Use `links` and `prompts` to create child-node actions.
-6. Persist user dragging through `/position`.
-7. Use `/regenerate` and `/version` for alternate node versions.
 
 ## JSON-free LLM contract
 
@@ -148,17 +191,11 @@ The backend parser:
 - Extracts inline Markdown links from the explanatory text.
 - Returns the extracted values as `text`, `prompts`, and `links`.
 
-This design works with models that do not support JSON mode, structured outputs, or function calling.
-
-Parser fixtures are stored in each repository at:
-
-```text
-contracts/parser_cases.json
-```
+This design works with models that do not support JSON mode, structured outputs, or function calling. Parser fixtures are stored in each repository at `contracts/parser_cases.json`.
 
 ## Recreating the frontend
 
-A frontend can be implemented independently in any UI technology. The backend does not serve or require the original frontend.
+A frontend can be implemented independently in any UI technology. No backend serves or requires the original frontend.
 
 Fetch:
 
@@ -184,15 +221,11 @@ The response describes the current Gridscape visual and interaction contract, in
 - Accessibility labels and user-facing copy.
 - Motion transitions and animation timing.
 
-The contract is stored locally in every backend repository at:
-
-```text
-contracts/frontend.behavior.json
-```
+The contract is stored locally in every backend repository at `contracts/frontend.behavior.json`.
 
 ## Configuration
 
-All backends use the same environment variables:
+All implementations use the same environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -203,19 +236,20 @@ All backends use the same environment variables:
 | `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model id |
 | `PORT` | `3000` | HTTP listening port |
 
-Each backend repository includes an `.env.example` file. Copy it to `.env`, provide the provider API key, and start the backend using that repository's README instructions.
+Each repository includes an `.env.example` file. Copy it to `.env`, provide the provider API key, and start the backend using that repository's README instructions.
 
-## Choosing a backend
+## Adding a new implementation
 
-The implementations share the same behavior and API contract. Choose based on deployment and tooling needs:
+Gridscape is designed to grow. To add a backend in a new language:
 
-- **Rust** — axum and reqwest; compiled binary with strong static typing.
-- **TypeScript** — Express; convenient Node.js development workflow.
-- **Python** — Flask; simple scripting and service integration.
-- **Go** — standard-library HTTP server with no third-party runtime dependencies.
-- **C++** — cpp-httplib, nlohmann/json, and libcurl.
-- **C** — raw sockets and libcurl with minimal runtime abstraction.
+1. Create a new repository named `gridscape-<language>`.
+2. Implement the [API](#api) exactly: same endpoints, methods, and JSON shapes.
+3. Copy `contracts/node.schema.json`, `contracts/parser_cases.json`, and `contracts/frontend.behavior.json` into the new repository and keep behavior in sync with them.
+4. Follow the [JSON-free LLM contract](#json-free-llm-contract) — parse plain Markdown, don't require JSON mode or function calling.
+5. Support the same [environment variables](#configuration).
+6. Write a self-contained README: language, prerequisites, run/build commands, and configuration. It should not depend on this hub or on any sibling repository.
+7. Add a row for the new language to the [implementations table](#implementations) above.
 
 ## Status
 
-All language repositories have been created. Each repository is maintained independently and contains its own implementation, configuration, tests, and contracts.
+All listed language repositories have been created. Each is maintained independently and contains its own implementation, configuration, tests, and contracts.
