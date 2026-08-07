@@ -8,14 +8,15 @@ This repository is the umbrella documentation repository. The implementation is 
 
 ## Backend repositories
 
-| Backend | Repository | Status |
+| Implementation | Repository | Status |
 |---|---|---|
-| Rust | [gridscape-rust](https://github.com/nickth3man/gridscape-rust/tree/main) | Available |
-| TypeScript | [gridscape-typescript](https://github.com/nickth3man/gridscape-typescript/tree/main) | In progress |
-| Python | [gridscape-python](https://github.com/nickth3man/gridscape-python/tree/main) | In progress |
-| Go | [gridscape-go](https://github.com/nickth3man/gridscape-go/tree/main) | In progress |
-| C++ | [gridscape-cpp](https://github.com/nickth3man/gridscape-cpp/tree/main) | In progress |
-| C | [gridscape-c](https://github.com/nickth3man/gridscape-c/tree/main) | In progress |
+| Rust | [gridscape-rust](https://github.com/nickth3man/gridscape-rust) | Created |
+| TypeScript | [gridscape-ts](https://github.com/nickth3man/gridscape-ts) | Created |
+| Python | [gridscape-py](https://github.com/nickth3man/gridscape-py) | Created |
+| Go | [gridscape-go](https://github.com/nickth3man/gridscape-go) | Created |
+| Kotlin | [gridscape-kotlin](https://github.com/nickth3man/gridscape-kotlin) | Created |
+| C++ | [gridscape-cpp](https://github.com/nickth3man/gridscape-cpp) | Created |
+| C | [gridscape-c](https://github.com/nickth3man/gridscape-c) | Created |
 
 Each backend repository is standalone. It contains its own source, tests, language-specific build configuration, environment template, and local `contracts/` directory. No backend requires the original frontend project to run.
 
@@ -216,4 +217,4 @@ The implementations share the same behavior and API contract. Choose based on de
 
 ## Status
 
-The backend implementations are being moved from the original archive into their own repositories. Rust is currently available. The remaining repository links are reserved for their corresponding projects as they are pushed.
+All language repositories have been created. Each repository is maintained independently and contains its own implementation, configuration, tests, and contracts.
