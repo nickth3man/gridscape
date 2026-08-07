@@ -17,6 +17,7 @@ This repository is the umbrella documentation repository. The implementation is 
 | Kotlin | [gridscape-kotlin](https://github.com/nickth3man/gridscape-kotlin) | Created |
 | C++ | [gridscape-cpp](https://github.com/nickth3man/gridscape-cpp) | Created |
 | C | [gridscape-c](https://github.com/nickth3man/gridscape-c) | Created |
+| C# | [gridscape-csharp](https://github.com/nickth3man/gridscape-csharp) | Created |
 
 Each backend repository is standalone. It contains its own source, tests, language-specific build configuration, environment template, and local `contracts/` directory. No backend requires the original frontend project to run.
 
